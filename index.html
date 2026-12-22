@@ -210,6 +210,8 @@
 
     // tour = { links: { "01": [ {to, yaw, pitch} ] }, notes: { "01": [ {text, yaw, pitch} ] } }
     var tour = { rooms: [], links: {}, notes: {} };
+    // 最初に開く写真と向き
+    var START = { id: '2-15', yaw: -179, pitch: -4, hfov: 119 };
     var viewer = null;
 
     var ARROW_SVG = '<svg viewBox="0 0 24 24"><path d="M4 15 L12 7 L20 15" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -265,17 +267,25 @@
           hotSpots: notes.concat(arrows)
         }, PARTIAL[id]);
       });
+      if (scenes[START.id]) {
+        scenes[START.id].yaw = START.yaw; scenes[START.id].pitch = START.pitch;
+        // 縦長の画面（スマホ）では広げると歪むので、標準の広さのままにする
+        if (innerWidth > innerHeight) scenes[START.id].hfov = START.hfov;
+      }
       return scenes;
     }
 
     function startViewer(scene, yaw, pitch, hfov) {
       if (viewer) viewer.destroy();
+      var scenes = buildScenes();
+      // 編集で開き直すときは、今見ている向きを保つ
+      if (yaw !== undefined) Object.assign(scenes[scene], { yaw: yaw, pitch: pitch || 0, hfov: hfov || 100 });
       viewer = pannellum.viewer('panorama', {
         default: {
           firstScene: scene, autoLoad: true, sceneFadeDuration: 500,
-          yaw: yaw || 0, pitch: pitch || 0, hfov: hfov || 100
+          yaw: 0, pitch: 0, hfov: 100
         },
-        scenes: buildScenes()
+        scenes: scenes
       });
       viewer.on('scenechange', function () { setTimeout(refreshUI, 0); });
       refreshUI();
@@ -523,7 +533,7 @@
           }
         }
         indexRooms();
-        startViewer('2-01');
+        startViewer(ids.indexOf(START.id) < 0 ? ids[0] : START.id);
       });
   </script>
 </body>
