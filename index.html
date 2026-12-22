@@ -51,7 +51,19 @@
       white-space: nowrap; color: #fff; font-size: 13px; text-shadow: 0 1px 3px #000;
       opacity: 0; transition: opacity .15s; pointer-events: none;
     }
+    .sv-label i, .sv-label b { font: inherit; pointer-events: none; }
     .sv-arrow:hover .sv-label, .edit .sv-arrow .sv-label { opacity: 1; }
+
+    /* 指で操作する画面では、行き先の名前を常に出す（長い名前は折り返す） */
+    @media (hover: none), (max-width: 999px) {
+      .sv-arrow { width: 56px; height: 56px; }
+      .sv-arrow .sv-label {
+        opacity: 1; width: max-content; max-width: 11em; margin-top: 4px; padding: 2px 4px; border-radius: 5px;
+        background: rgba(0, 0, 0, .55); font-size: 11px; line-height: 1.3; text-align: center; white-space: normal;
+      }
+      .sv-label i { display: none; }
+      .sv-label b { display: block; }
+    }
 
     /* 注釈（点＋ラベル） */
     .sv-note {
@@ -241,8 +253,13 @@
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
       });
     }
+    // 行き先の名前。スマホでは部屋名と場所名を2段に分ける
+    function destLabel(id) {
+      var p = names[id].split('｜');
+      return esc(p.shift()) + (p.length ? '<i>｜</i><b>' + esc(p.join('｜')) + '</b>' : '') + '<i> へ</i>';
+    }
     function arrowTooltip(div, args) {
-      div.innerHTML = ARROW_SVG + '<span class="sv-label" data-to="' + esc(args.to) + '">' + esc(names[args.to] + ' へ') + '</span>';
+      div.innerHTML = ARROW_SVG + '<span class="sv-label" data-to="' + esc(args.to) + '">' + destLabel(args.to) + '</span>';
     }
     function noteTooltip(div, args) {
       div.innerHTML = '<span class="sv-note-label">' + esc(args.text) + '</span>';
@@ -337,7 +354,7 @@
       });
       nav.scrollLeft = left;
       document.getElementById('title').textContent = names[cur];
-      document.querySelectorAll('.sv-label[data-to]').forEach(function (s) { s.textContent = names[s.dataset.to] + ' へ'; });
+      document.querySelectorAll('.sv-label[data-to]').forEach(function (s) { s.innerHTML = destLabel(s.dataset.to); });
     }
     var toggle = document.createElement('button');
     toggle.id = 'noteToggle'; toggle.textContent = '注釈';
