@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>1・2・3カテ 360°内覧</title>
+  <link rel="stylesheet" href="pannellum.css">
+  <script src="pannellum.js"></script>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; font-family: -apple-system, "Hiragino Sans", sans-serif; }
+    #panorama { position: absolute; inset: 0 0 132px 0; }
+
+    /* 下の部屋タブと写真一覧 */
+    #bar { position: absolute; left: 0; right: 0; bottom: 0; height: 132px; background: #111; box-sizing: border-box; }
+    #tabs { display: flex; gap: 6px; align-items: center; height: 44px; padding: 0 8px; }
+    #tabs button {
+      height: 34px; padding: 0 14px; border: 1px solid #444; border-radius: 6px;
+      background: #222; color: #ddd; font-size: 14px; cursor: pointer; white-space: nowrap;
+    }
+    #tabs button.active { background: #fff; color: #000; border-color: #fff; }
+    #noteToggle { margin-left: auto; }
+    #tabs #noteToggle.off { color: #777; }
+    #nav { display: flex; gap: 6px; height: 88px; padding: 0 8px 6px; overflow-x: auto; box-sizing: border-box; }
+    #nav button {
+      flex: 0 0 auto; width: 124px; padding: 0; border: 2px solid transparent; border-radius: 6px; overflow: hidden;
+      background: #222; color: #ddd; font: inherit; font-size: 11px; cursor: pointer; text-align: left;
+    }
+    #nav button img { display: block; width: 100%; height: 54px; object-fit: cover; }
+    #nav button span { display: block; padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #nav button.active { border-color: #fff; color: #fff; }
+    #nav button[hidden] { display: none; }
+    button:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }
+    #title {
+      position: absolute; top: 10px; left: 54px; z-index: 4; padding: 6px 12px; border-radius: 6px;
+      background: rgba(0, 0, 0, .55); color: #fff; font-size: 14px; pointer-events: none;
+    }
+
+    /* 移動用の矢印（ストリートビュー風） */
+    .sv-arrow {
+      width: 64px; height: 64px; border-radius: 50%; cursor: pointer;
+      background: rgba(0, 0, 0, .35); border: 3px solid rgba(255, 255, 255, .9);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .5); box-sizing: border-box;
+      display: flex; align-items: center; justify-content: center;
+      transition: background .15s;
+    }
+    .sv-arrow:hover { background: rgba(255, 255, 255, .35); }
+    .sv-arrow svg { width: 34px; height: 34px; pointer-events: none; }
+    .sv-arrow .sv-label {
+      position: absolute; top: 100%; margin-top: 6px; left: 50%; transform: translateX(-50%);
+      white-space: nowrap; color: #fff; font-size: 13px; text-shadow: 0 1px 3px #000;
+      opacity: 0; transition: opacity .15s; pointer-events: none;
+    }
+    .sv-arrow:hover .sv-label, .edit .sv-arrow .sv-label { opacity: 1; }
+
+    /* 注釈（点＋ラベル） */
+    .sv-note {
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #ffcc00; border: 2px solid #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .4);
+      box-sizing: border-box;
+    }
+    .sv-note .sv-note-label {
+      position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
+      margin-bottom: 8px; padding: 4px 10px; border-radius: 6px;
+      background: rgba(0, 0, 0, .75); color: #fff; font-size: 14px; line-height: 1.4;
+      white-space: nowrap; pointer-events: none;
+    }
+    .sv-note .sv-note-label::after {
+      content: ""; position: absolute; top: 100%; left: 50%; margin-left: -5px;
+      border: 5px solid transparent; border-top-color: rgba(0, 0, 0, .75);
+    }
+    .notes-off .sv-note { display: none; }
+
+    /* 編集モード */
+    #cross { display: none; }
+    .edit #cross {
+      display: block; position: absolute; left: 50%; top: calc(50% - 66px);
+      width: 36px; height: 36px; margin: -18px 0 0 -18px; pointer-events: none; z-index: 5;
+    }
+    #cross::before, #cross::after { content: ""; position: absolute; background: #ff3b30; }
+    #cross::before { left: 17px; top: 0; width: 2px; height: 36px; }
+    #cross::after  { top: 17px; left: 0; height: 2px; width: 36px; }
+    #panel {
+      display: none; position: absolute; top: 10px; right: 10px; z-index: 6; width: 280px;
+      max-height: calc(100% - 152px); overflow-y: auto;
+      background: rgba(20, 20, 20, .92); color: #eee; border-radius: 10px; padding: 12px;
+      font-size: 13px; line-height: 1.5; box-sizing: border-box;
+    }
+    .edit #panel { display: block; }
+    #panel h2 { margin: 0 0 6px; font-size: 15px; }
+    #panel h3 { margin: 4px 0 6px; font-size: 13px; color: #fff; }
+    #panel p { margin: 0 0 8px; color: #bbb; }
+    #panel select { max-width: 170px; }
+    #panel select, #panel button, #panel input { font-size: 14px; padding: 4px 8px; border-radius: 6px; }
+    #panel input[type=text] { flex: 1; min-width: 0; border: 1px solid #555; background: #111; color: #fff; }
+    #panel .row { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+    #panel ul { list-style: none; margin: 0 0 8px; padding: 0; }
+    #panel li { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 2px 0; }
+    #panel li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #panel li.warn { color: #ffb340; }
+    #panel li.empty { color: #888; }
+    #panel hr { border: 0; border-top: 1px solid #444; margin: 8px 0; }
+    #panel label.grow { flex: 1; display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+    #panel label.grow select { flex: 1; min-width: 0; max-width: none; }
+    #panel #roomList input { width: 0; }
+    #panel button:disabled { opacity: .35; }
+    #panel .primary { background: #0a84ff; color: #fff; border: 0; }
+  </style>
+</head>
+<body>
+  <div id="panorama"></div>
+  <div id="cross"></div>
+  <div id="title" aria-live="polite"></div>
+  <div id="bar">
+    <div id="tabs"></div>
+    <nav id="nav" aria-label="写真の切り替え"></nav>
+  </div>
+
+  <div id="panel">
+    <h2>編集（<span id="curNo"></span>）</h2>
+    <h3>この写真の分類</h3>
+    <div class="row"><label class="grow">場所名 <input type="text" id="spotName"></label></div>
+    <div class="row"><label class="grow">タブ <select id="spotRoom"></select></label></div>
+    <div class="row">並び順 <button id="spotPrev">← 前へ</button><button id="spotNext">後ろへ →</button></div>
+
+    <hr>
+    <h3>タブの編集</h3>
+    <ul id="roomList"></ul>
+    <div class="row"><button id="roomAdd">＋ タブを追加</button></div>
+
+    <hr>
+    <h3>移動の矢印</h3>
+    <p>矢印と注釈は、赤い十字を置きたい場所に合わせてからボタンを押してください。</p>
+    <div class="row">
+      <label>移動先 <select id="dest"></select></label>
+      <button class="primary" id="addBtn">ここに置く</button>
+    </div>
+    <ul id="list"></ul>
+
+    <hr>
+    <h3>注釈</h3>
+    <div class="row">
+      <input type="text" id="noteText" placeholder="例：透視モニター">
+      <button class="primary" id="noteBtn">置く</button>
+    </div>
+    <ul id="noteList"></ul>
+
+    <hr>
+    <div class="row">
+      <button id="exportBtn">tour.json を保存</button>
+      <button id="resetBtn">下書き破棄</button>
+    </div>
+    <div class="row"><button id="copyBtn">内容をコピー</button><span id="copyMsg"></span></div>
+    <textarea id="jsonOut" readonly style="display:none;width:100%;height:90px;font-size:11px;box-sizing:border-box"></textarea>
+    <p>編集内容はこのブラウザに自動で下書き保存されます。仕上がったら「tour.json を保存」を押してください。</p>
+  </div>
+
+  <script>
+    // 最初の分類と場所名。編集画面で変えた内容は tour.json の rooms に入り、そちらが優先される
+    var ROOMS = [
+      { key: '1', name: '1カテ', spots: ['検査室 寝台横', '検査室 寝台横 手前', '検査室 出入口', '検査室 寝台横 中央', '検査室 奥 救急カート側', '検査室 奥 物品棚側', '検査室 操作室側'] },
+      { key: '2', name: '2カテ', spots: ['操作室', '操作室 入口', '検査室 操作室側', '検査室 時計側', '検査室 麻酔器側', '検査室 出入口前', '検査室 記録机', '検査室 操作室ドア前', '機材置き場', 'プロテクター掛け', 'プロテクター掛け 奥', '物品棚', '廊下 処置台前', '更衣室前', '検査室前の廊下'] },
+      { key: '3', name: '3カテ', spots: ['操作室 奥', '操作室 入口', '検査室 出入口', '検査室前の廊下', '操作室前の廊下', '操作室 中央', '検査室 操作室側', '検査室 防護板裏', '検査室 Cアーム側', '検査室 物品棚側', '検査室 時計側'] }
+    ];
+    var EDIT = /[?&]edit\b/.test(location.search);
+    var DRAFT_KEY = 'cath360-tour-draft';
+    var ids = [], names = {}, DEFAULT_ROOMS = [];
+    ROOMS.forEach(function (r) {
+      DEFAULT_ROOMS.push({ name: r.name, photos: r.spots.map(function (s, i) {
+        return { id: r.key + '-' + String(i + 1).padStart(2, '0'), name: s };
+      }) });
+    });
+
+    // 保存された分類を読み込む。知らない写真や重複は除き、抜けている写真は元のタブに補う
+    function fixRooms(saved) {
+      var home = {}, seen = {};
+      DEFAULT_ROOMS.forEach(function (r) { r.photos.forEach(function (p) { home[p.id] = { room: r.name, name: p.name }; }); });
+      if (!Array.isArray(saved) || !saved.length) saved = DEFAULT_ROOMS;
+      var rooms = saved.map(function (r) {
+        return { name: String(r.name || ''), photos: (r.photos || []).filter(function (p) {
+          return p && home[p.id] && !seen[p.id] && (seen[p.id] = true);
+        }).map(function (p) { return { id: p.id, name: String(p.name || '') }; }) };
+      });
+      Object.keys(home).forEach(function (id) {
+        if (seen[id]) return;
+        var r = rooms.filter(function (r) { return r.name === home[id].room; })[0] || rooms[0];
+        r.photos.push({ id: id, name: home[id].name });
+      });
+      return rooms;
+    }
+    function indexRooms() {
+      ids = []; names = {};
+      tour.rooms.forEach(function (r) {
+        r.photos.forEach(function (p, i) {
+          ids.push(p.id);
+          names[p.id] = r.name + ' ' + (i + 1) + (p.name ? '｜' + p.name : '');
+        });
+      });
+    }
+    // 写真がどのタブの何番目にあるか
+    function locate(id) {
+      for (var r = 0; r < tour.rooms.length; r++) {
+        for (var i = 0; i < tour.rooms[r].photos.length; i++) {
+          if (tour.rooms[r].photos[i].id === id) return { r: r, i: i, room: tour.rooms[r], photo: tour.rooms[r].photos[i] };
+        }
+      }
+    }
+    // 全周撮れていない写真（横296°分）。欠けた部分が見えないよう向きを制限する
+    var PARTIAL = { '2-07': { haov: 296, vaov: 180, minYaw: -128, maxYaw: 128, minPitch: -60, maxPitch: 60, minHfov: 50, maxHfov: 100 } };
+
+    // tour = { links: { "01": [ {to, yaw, pitch} ] }, notes: { "01": [ {text, yaw, pitch} ] } }
+    var tour = { rooms: [], links: {}, notes: {} };
+    var viewer = null;
+
+    var ARROW_SVG = '<svg viewBox="0 0 24 24"><path d="M4 15 L12 7 L20 15" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function arrowTooltip(div, args) {
+      div.innerHTML = ARROW_SVG + '<span class="sv-label" data-to="' + esc(args.to) + '">' + esc(names[args.to] + ' へ') + '</span>';
+    }
+    function noteTooltip(div, args) {
+      div.innerHTML = '<span class="sv-note-label">' + esc(args.text) + '</span>';
+    }
+
+    // 到着時の向き：移動先の写真で「元の地点へ戻る矢印」の反対側を向く
+    function arrivalYaw(from, to) {
+      var back = (tour.links[to] || []).filter(function (l) { return l.to === from; })[0];
+      if (!back) return undefined;
+      var y = back.yaw + 180;
+      return y > 180 ? y - 360 : y;
+    }
+
+    function buildScenes() {
+      var scenes = {};
+      ids.forEach(function (id) {
+        var arrows = (tour.links[id] || []).map(function (l, n) {
+          var hs = {
+            id: 'a' + id + '-' + n,
+            pitch: l.pitch, yaw: l.yaw,
+            type: 'scene', sceneId: l.to,
+            cssClass: 'sv-arrow',
+            createTooltipFunc: arrowTooltip,
+            createTooltipArgs: { to: l.to }
+          };
+          var ty = arrivalYaw(id, l.to);
+          if (ty !== undefined) { hs.targetYaw = ty; hs.targetPitch = 0; }
+          return hs;
+        });
+        var notes = (tour.notes[id] || []).map(function (t, n) {
+          return {
+            id: 'n' + id + '-' + n,
+            pitch: t.pitch, yaw: t.yaw,
+            cssClass: 'sv-note',
+            createTooltipFunc: noteTooltip,
+            createTooltipArgs: { text: t.text }
+          };
+        });
+        scenes[id] = Object.assign({
+          type: 'equirectangular',
+          panorama: 'img/' + id + '.jpg?v=7',
+          hotSpots: notes.concat(arrows)
+        }, PARTIAL[id]);
+      });
+      return scenes;
+    }
+
+    function startViewer(scene, yaw, pitch, hfov) {
+      if (viewer) viewer.destroy();
+      viewer = pannellum.viewer('panorama', {
+        default: {
+          firstScene: scene, autoLoad: true, sceneFadeDuration: 500,
+          yaw: yaw || 0, pitch: pitch || 0, hfov: hfov || 100
+        },
+        scenes: buildScenes()
+      });
+      viewer.on('scenechange', function () { setTimeout(refreshUI, 0); });
+      refreshUI();
+    }
+
+    // 部屋タブと写真一覧
+    var nav = document.getElementById('nav'), tabs = document.getElementById('tabs');
+    function renderBar() {
+      var cur = viewer.getScene(), at = locate(cur), left = nav.scrollLeft;
+      tabs.innerHTML = ''; nav.innerHTML = '';
+      tour.rooms.forEach(function (r, n) {
+        if (!r.photos.length && !EDIT) return;
+        var t = document.createElement('button');
+        t.textContent = r.name + '（' + r.photos.length + '）';
+        t.classList.toggle('active', n === at.r);
+        t.disabled = !r.photos.length;
+        t.onclick = function () { if (n !== at.r) viewer.loadScene(r.photos[0].id); };
+        tabs.appendChild(t);
+      });
+      tabs.appendChild(toggle);
+      at.room.photos.forEach(function (p, i) {
+        var b = document.createElement('button');
+        b.dataset.scene = p.id;
+        b.title = names[p.id];
+        b.classList.toggle('active', p.id === cur);
+        b.innerHTML = '<img src="thumb/' + p.id + '.jpg?v=7" alt=""><span>' + esc((i + 1) + ' ' + p.name) + '</span>';
+        b.onclick = function () { if (viewer.getScene() !== p.id) viewer.loadScene(p.id); };
+        nav.appendChild(b);
+      });
+      nav.scrollLeft = left;
+      document.getElementById('title').textContent = names[cur];
+      document.querySelectorAll('.sv-label[data-to]').forEach(function (s) { s.textContent = names[s.dataset.to] + ' へ'; });
+    }
+    var toggle = document.createElement('button');
+    toggle.id = 'noteToggle'; toggle.textContent = '注釈';
+    toggle.title = '注釈の表示／非表示';
+    toggle.onclick = function () {
+      var off = document.body.classList.toggle('notes-off');
+      toggle.classList.toggle('off', off);
+    };
+    function refreshUI() {
+      var cur = viewer.getScene();
+      renderBar();
+      var on = nav.querySelector('.active');
+      if (on) nav.scrollLeft = on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
+      var hasNotes = Object.keys(tour.notes).some(function (k) { return (tour.notes[k] || []).length; });
+      toggle.style.display = hasNotes || EDIT ? '' : 'none';
+      if (!EDIT) return;
+
+      document.getElementById('curNo').textContent = names[cur];
+      renderRoomEditor(cur);
+      var dest = document.getElementById('dest');
+      var keep = dest.value;
+      dest.innerHTML = '';
+      ids.forEach(function (id) {
+        if (id === cur) return;
+        var o = document.createElement('option');
+        o.value = id; o.textContent = names[id];
+        dest.appendChild(o);
+      });
+      if (keep && keep !== cur) dest.value = keep;
+
+      fillList('list', tour.links[cur] || [], 'この写真にはまだ矢印がありません', function (l) {
+        var hasBack = (tour.links[l.to] || []).some(function (b) { return b.to === cur; });
+        return { text: '→ ' + names[l.to] + (hasBack ? '' : '（戻り矢印なし）'), warn: !hasBack };
+      }, function (n) { tour.links[cur].splice(n, 1); });
+
+      fillList('noteList', tour.notes[cur] || [], 'この写真にはまだ注釈がありません', function (t) {
+        return { text: '● ' + t.text };
+      }, function (n) { tour.notes[cur].splice(n, 1); });
+    }
+
+    function fillList(elId, items, emptyText, describe, remove) {
+      var list = document.getElementById(elId);
+      list.innerHTML = '';
+      if (!items.length) {
+        list.innerHTML = '<li class="empty">' + emptyText + '</li>';
+        return;
+      }
+      items.forEach(function (item, n) {
+        var d = describe(item);
+        var li = document.createElement('li');
+        if (d.warn) li.className = 'warn';
+        var span = document.createElement('span');
+        span.textContent = d.text;
+        li.appendChild(span);
+        var del = document.createElement('button');
+        del.textContent = '削除';
+        del.onclick = function () { remove(n); saveDraftAndReload(); };
+        li.appendChild(del);
+        list.appendChild(li);
+      });
+    }
+
+    function saveDraft() { localStorage.setItem(DRAFT_KEY, JSON.stringify(tour)); }
+    // タブや並び順を変えたとき
+    function roomsChanged() { indexRooms(); saveDraft(); refreshUI(); }
+    // 名前の入力中（入力欄は作り直さない）
+    function namesChanged() {
+      indexRooms(); saveDraft(); renderBar();
+      document.getElementById('curNo').textContent = names[viewer.getScene()];
+      var sel = document.getElementById('spotRoom');
+      tour.rooms.forEach(function (r, n) { if (sel.options[n]) sel.options[n].textContent = r.name; });
+      document.querySelectorAll('#dest option').forEach(function (o) { o.textContent = names[o.value]; });
+    }
+    function swap(list, a, b) { var t = list[a]; list[a] = list[b]; list[b] = t; }
+
+    function renderRoomEditor(cur) {
+      var at = locate(cur);
+      document.getElementById('spotName').value = at.photo.name;
+      var sel = document.getElementById('spotRoom');
+      sel.innerHTML = '';
+      tour.rooms.forEach(function (r, n) {
+        var o = document.createElement('option');
+        o.value = n; o.textContent = r.name; sel.appendChild(o);
+      });
+      sel.value = at.r;
+      document.getElementById('spotPrev').disabled = at.i === 0;
+      document.getElementById('spotNext').disabled = at.i === at.room.photos.length - 1;
+
+      var list = document.getElementById('roomList');
+      list.innerHTML = '';
+      tour.rooms.forEach(function (r, n) {
+        var li = document.createElement('li');
+        var name = document.createElement('input');
+        name.type = 'text'; name.value = r.name; name.setAttribute('aria-label', 'タブの名前');
+        name.oninput = function () { r.name = name.value; namesChanged(); };
+        name.onkeydown = function (e) { e.stopPropagation(); };
+        li.appendChild(name);
+        function btn(text, label, off, fn) {
+          var b = document.createElement('button');
+          b.textContent = text; b.title = label; b.disabled = off;
+          b.onclick = function () { fn(); roomsChanged(); };
+          li.appendChild(b);
+        }
+        btn('↑', '前へ', n === 0, function () { swap(tour.rooms, n, n - 1); });
+        btn('↓', '後ろへ', n === tour.rooms.length - 1, function () { swap(tour.rooms, n, n + 1); });
+        btn('削除', r.photos.length ? '写真を別のタブへ移すと削除できます' : '削除', r.photos.length > 0, function () { tour.rooms.splice(n, 1); });
+        list.appendChild(li);
+      });
+    }
+
+    function saveDraftAndReload() {
+      saveDraft();
+      startViewer(viewer.getScene(), viewer.getYaw(), viewer.getPitch(), viewer.getHfov());
+    }
+
+    function here() {
+      return {
+        yaw: Math.round(viewer.getYaw() * 10) / 10,
+        pitch: Math.round(viewer.getPitch() * 10) / 10
+      };
+    }
+
+    if (EDIT) {
+      document.body.classList.add('edit');
+      document.getElementById('addBtn').onclick = function () {
+        var cur = viewer.getScene();
+        var to = document.getElementById('dest').value;
+        tour.links[cur] = (tour.links[cur] || []).filter(function (l) { return l.to !== to; });
+        var p = here();
+        tour.links[cur].push({ to: to, yaw: p.yaw, pitch: p.pitch });
+        saveDraftAndReload();
+      };
+      var spotName = document.getElementById('spotName');
+      spotName.oninput = function () { locate(viewer.getScene()).photo.name = spotName.value; namesChanged(); };
+      spotName.onkeydown = function (e) { e.stopPropagation(); };
+      document.getElementById('spotRoom').onchange = function () {
+        var at = locate(viewer.getScene());
+        at.room.photos.splice(at.i, 1);
+        tour.rooms[+this.value].photos.push(at.photo);
+        roomsChanged();
+      };
+      document.getElementById('spotPrev').onclick = function () {
+        var at = locate(viewer.getScene()); swap(at.room.photos, at.i, at.i - 1); roomsChanged();
+      };
+      document.getElementById('spotNext').onclick = function () {
+        var at = locate(viewer.getScene()); swap(at.room.photos, at.i, at.i + 1); roomsChanged();
+      };
+      document.getElementById('roomAdd').onclick = function () {
+        tour.rooms.push({ name: '新しいタブ', photos: [] });
+        roomsChanged();
+        var inputs = document.querySelectorAll('#roomList input'), last = inputs[inputs.length - 1];
+        last.focus(); last.select();
+      };
+      var noteInput = document.getElementById('noteText');
+      function addNote() {
+        var text = noteInput.value.trim();
+        if (!text) { noteInput.focus(); return; }
+        var cur = viewer.getScene();
+        var p = here();
+        (tour.notes[cur] = tour.notes[cur] || []).push({ text: text, yaw: p.yaw, pitch: p.pitch });
+        noteInput.value = '';
+        saveDraftAndReload();
+      }
+      document.getElementById('noteBtn').onclick = addNote;
+      noteInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.isComposing) addNote();
+        e.stopPropagation(); // 入力中の矢印キーなどで画面が回らないように
+      });
+      document.getElementById('exportBtn').onclick = function () {
+        var blob = new Blob([JSON.stringify(tour, null, 2) + '\n'], { type: 'application/json' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'tour.json';
+        a.click();
+      };
+      document.getElementById('copyBtn').onclick = function () {
+        var text = JSON.stringify(tour, null, 2);
+        var ta = document.getElementById('jsonOut');
+        ta.value = text; ta.style.display = 'block'; ta.select();
+        var msg = document.getElementById('copyMsg');
+        var ok = function () { msg.textContent = 'コピーしました'; };
+        if (navigator.clipboard) navigator.clipboard.writeText(text).then(ok, function () { document.execCommand('copy') && ok(); });
+        else if (document.execCommand('copy')) ok();
+      };
+      document.getElementById('resetBtn').onclick = function () {
+        if (!confirm('下書きを破棄して、公開中の内容に戻しますか？')) return;
+        localStorage.removeItem(DRAFT_KEY);
+        location.reload();
+      };
+    }
+
+    function normalize(d) {
+      d = d || {};
+      return { rooms: fixRooms(d.rooms), links: d.links || {}, notes: d.notes || {} };
+    }
+
+    fetch('tour.json', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .catch(function () { return {}; })
+      .then(function (data) {
+        tour = normalize(data);
+        if (EDIT) {
+          var draft = localStorage.getItem(DRAFT_KEY);
+          if (draft) {
+            try {
+              var base = tour;
+              var d = JSON.parse(draft);
+              if (!d.rooms) d.rooms = base.rooms;
+              tour = normalize(d);
+              // 下書きの後に追加された写真の矢印を補う
+              Object.keys(base.links).forEach(function (k) { if (!(k in tour.links)) tour.links[k] = base.links[k]; });
+            } catch (e) {}
+          }
+        }
+        indexRooms();
+        startViewer('2-01');
+      });
+  </script>
+</body>
+</html>
